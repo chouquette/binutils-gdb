@@ -169,6 +169,7 @@ gld${EMULATION_NAME}_before_parse (void)
   link_info.init_function = NULL;
   link_info.fini_function = NULL;
 
+  link_info.warn_multiple_definition = true;
 }
 
 /* Handle AIX specific options.  */
