@@ -272,6 +272,8 @@ run_dump_test "aix-glink-3-32"
 run_dump_test "aix-glink-3-64"
 run_dump_test "aix-weak-3-32"
 run_dump_test "aix-weak-3-64"
+run_dump_test "aix-weak-3-warn-32"
+run_dump_test "aix-weak-3-warn-64"
 
 
 # Tests added for features in AIX 7+.
