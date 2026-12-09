@@ -4852,6 +4852,8 @@ bfd_xcoff_size_stubs (struct bfd_link_info *info)
 	  if (!symcount)
 	    continue;
 	  symesz = bfd_coff_symesz (input_bfd);
+	  if (!_bfd_coff_get_external_symbols (input_bfd))
+	    goto error_ret;
 	  esyms = (bfd_byte *) obj_coff_external_syms (input_bfd);
 
 	  /* Walk over each section attached to the input bfd.  */
