@@ -1,5 +1,10 @@
 -*- text -*-
 
+* On AIX, without -blibpath or -rpath, the library path written to the
+  loader section now only contains the -L directories, followed by
+  /usr/lib and /lib, like AIX ld.  The default search directories are no
+  longer included.
+
 * Add the RISC-V --relax-tbljal[=zcmt] and --no-relax-tbljal options for
   opt-in Zcmt table-jump relaxation in non-position-independent executable
   links.  An omitted scheme selects zcmt; unsupported schemes are errors.
