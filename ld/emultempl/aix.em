@@ -1123,6 +1123,31 @@ xcoff_layout_sections_again (void)
    lang_relax_sections (true);
 }
 
+/* An explicit data address can create .data before the script creates
+   .tdata.  The loader requires the TLS template to precede .data in the
+   file, regardless of the section VMAs.  */
+
+static void
+xcoff_order_tls_sections (bfd *output_bfd)
+{
+  asection *data = bfd_get_section_by_name (output_bfd, ".data");
+  asection *tdata = bfd_get_section_by_name (output_bfd, ".tdata");
+  asection *sec;
+
+  if (data == NULL || tdata == NULL || tdata->size == 0)
+    return;
+
+  for (sec = data->next; sec != NULL; sec = sec->next)
+    if (sec == tdata)
+      {
+	if (sec->next != NULL && strcmp (sec->next->name, ".tbss") == 0)
+	  sec = sec->next;
+	bfd_section_list_remove (output_bfd, data);
+	bfd_section_list_insert_after (output_bfd, sec, data);
+	return;
+      }
+}
+
 /* Call the back-end to verify relocations.  */
 
 static void
@@ -1144,6 +1169,8 @@ gld${EMULATION_NAME}_after_allocation (void)
 
   if (!bfd_link_relocatable (&link_info))
     {
+      xcoff_order_tls_sections (link_info.output_bfd);
+
       /* Now build the linker stubs.  */
       if (stub_file != NULL && stub_file->the_bfd->sections != NULL)
 	{
