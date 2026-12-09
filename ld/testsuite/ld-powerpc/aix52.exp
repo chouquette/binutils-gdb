@@ -291,6 +291,9 @@ run_dump_test "aix-weak-3-warn-32"
 run_dump_test "aix-weak-3-warn-64"
 run_dump_test "aix-mdef-1-32"
 run_dump_test "aix-mdef-1-64"
+run_dump_test "aix-libpath-1"
+run_dump_test "aix-libpath-2"
+run_dump_test "aix-libpath-3"
 
 # 64-bit only: XCOFF32 absolute branches don't overflow at this address range.
 run_aix_test 64 "Absolute branch overflow test (R_RBA rewrite)" \
