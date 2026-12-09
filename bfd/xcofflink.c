@@ -1270,26 +1270,6 @@ xcoff_find_reloc (struct internal_reloc *relocs,
   return min;
 }
 
-/* Return true if the symbol has to be added to the linker hash
-   table.  */
-static bool
-xcoff_link_add_symbols_to_hash_table (struct internal_syment sym,
-				      union internal_auxent aux)
-{
-  /* External symbols must be added.  */
-  if (EXTERN_SYM_P (sym.n_sclass))
-    return true;
-
-  /* Hidden TLS symbols must be added to verify TLS relocations
-     in xcoff_reloc_type_tls.  */
-  if (sym.n_sclass == C_HIDEXT
-      && ((aux.x_csect.x_smclas == XMC_TL
-	   || aux.x_csect.x_smclas == XMC_UL)))
-    return true;
-
-  return false;
-}
-
 /* Add all the symbols from an object file to the hash table.
 
    XCOFF is a weird format.  A normal XCOFF .o files will have three
@@ -1844,6 +1824,9 @@ xcoff_link_add_symbols (bfd *abfd, struct bfd_link_info *info)
 	    csect->size = aux.x_csect.x_scnlen.u64;
 	    csect->rawsize = aux.x_csect.x_scnlen.u64;
 	    csect->flags |= SEC_ALLOC | SEC_LOAD | SEC_HAS_CONTENTS;
+	    if (aux.x_csect.x_smclas == XMC_TL
+		|| aux.x_csect.x_smclas == XMC_UL)
+	      csect->flags |= SEC_THREAD_LOCAL;
 	    csect->alignment_power = SMTYP_ALIGN (aux.x_csect.x_smtyp);
 
 	    /* Record the enclosing section in the tdata for this new
@@ -1906,7 +1889,7 @@ xcoff_link_add_symbols (bfd *abfd, struct bfd_link_info *info)
 	    /* If this symbol must be added to the linker hash table,
 	       we treat it as starting at the beginning of the newly
 	       created section.  */
-	    if (xcoff_link_add_symbols_to_hash_table (sym, aux))
+	    if (EXTERN_SYM_P (sym.n_sclass))
 	      {
 		section = csect;
 		value = 0;
@@ -1998,7 +1981,7 @@ xcoff_link_add_symbols (bfd *abfd, struct bfd_link_info *info)
 	  if (first_csect == NULL)
 	    first_csect = csect;
 
-	  if (xcoff_link_add_symbols_to_hash_table (sym, aux))
+	  if (EXTERN_SYM_P (sym.n_sclass))
 	    {
 	      csect->flags |= SEC_IS_COMMON;
 	      csect->size = 0;
@@ -2039,7 +2022,7 @@ xcoff_link_add_symbols (bfd *abfd, struct bfd_link_info *info)
       /* Now we have enough information to add the symbol to the
 	 linker hash table.  */
 
-      if (xcoff_link_add_symbols_to_hash_table (sym, aux))
+      if (EXTERN_SYM_P (sym.n_sclass))
 	{
 	  bool copy, ok;
 	  flagword flags;
@@ -3743,6 +3726,7 @@ xcoff_keep_symbol_p (struct bfd_link_info *info, bfd *input_bfd,
 		     struct xcoff_link_hash_entry *h,
 		     asection *csect, const char *name)
 {
+  bool keep_hidden_csect;
   int smtyp;
 
   /* If we are skipping this csect, we want to strip the symbol too.  */
@@ -3780,9 +3764,14 @@ xcoff_keep_symbol_p (struct bfd_link_info *info, bfd *input_bfd,
 
   /* If we're discarding local symbols, check whether ISYM is local.  */
   smtyp = SMTYP_SMTYP (aux->x_csect.x_smtyp);
+  /* Output relocations may still refer to hidden TLS common csects.  */
+  keep_hidden_csect
+    = (isym->n_sclass == C_HIDEXT
+       && (smtyp == XTY_SD
+	   || (smtyp == XTY_CM && (csect->flags & SEC_THREAD_LOCAL) != 0)));
   if (info->discard == discard_all
       && !EXTERN_SYM_P (isym->n_sclass)
-      && (isym->n_sclass != C_HIDEXT || smtyp != XTY_SD))
+      && !keep_hidden_csect)
     return 0;
 
   /* If we're stripping debugging symbols, check whether ISYM is one.  */
@@ -3810,7 +3799,7 @@ xcoff_keep_symbol_p (struct bfd_link_info *info, bfd *input_bfd,
 
       if (info->discard == discard_l
 	  && !EXTERN_SYM_P (isym->n_sclass)
-	  && (isym->n_sclass != C_HIDEXT || smtyp != XTY_SD)
+	  && !keep_hidden_csect
 	  && bfd_is_local_label_name (input_bfd, name))
 	return 0;
     }
