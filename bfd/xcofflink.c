@@ -3713,7 +3713,8 @@ xcoff_post_gc_symbol (struct xcoff_link_hash_entry *h, void * p)
 /* INPUT_BFD includes XCOFF symbol ISYM, which is associated with linker
    hash table entry H and csect CSECT.  AUX contains ISYM's auxiliary
    csect information, if any.  NAME is the function's name if the name
-   is stored in the .debug section, otherwise it is null.
+   is stored in the .debug section, otherwise it is null.  REFERENCED
+   indicates whether an output relocation still needs this symbol.
 
    Return 1 if we should include an appropriately-adjusted ISYM
    in the output file, 0 if we should discard ISYM, or -1 if an
@@ -3724,7 +3725,7 @@ xcoff_keep_symbol_p (struct bfd_link_info *info, bfd *input_bfd,
 		     struct internal_syment *isym,
 		     union internal_auxent *aux,
 		     struct xcoff_link_hash_entry *h,
-		     asection *csect, const char *name)
+		     asection *csect, const char *name, bool referenced)
 {
   bool keep_hidden_csect;
   int smtyp;
@@ -3764,10 +3765,10 @@ xcoff_keep_symbol_p (struct bfd_link_info *info, bfd *input_bfd,
 
   /* If we're discarding local symbols, check whether ISYM is local.  */
   smtyp = SMTYP_SMTYP (aux->x_csect.x_smtyp);
-  /* Output relocations may still refer to hidden TLS common csects.  */
+  /* Discarding locals must leave a target for each output relocation.  */
   keep_hidden_csect
     = (isym->n_sclass == C_HIDEXT
-       && (smtyp == XTY_SD
+       && (referenced || smtyp == XTY_SD
 	   || (smtyp == XTY_CM && (csect->flags & SEC_THREAD_LOCAL) != 0)));
   if (info->discard == discard_all
       && !EXTERN_SYM_P (isym->n_sclass)
@@ -4163,6 +4164,40 @@ xcoff_build_loader_section (struct xcoff_loader_info *ldinfo)
 }
 
 
+/* Mark the symbol indices used by relocs in sections included in the
+   link.  XCOFF keeps these relocs even when producing an executable.  */
+
+static bool
+xcoff_mark_reloc_targets (bfd *input_bfd, bfd *output_bfd, bool *targets)
+{
+  unsigned long symcount = obj_raw_syment_count (input_bfd);
+  asection *sec;
+
+  for (sec = input_bfd->sections; sec != NULL; sec = sec->next)
+    {
+      struct internal_reloc *rel, *end;
+
+      if ((sec->flags & SEC_RELOC) == 0 || sec->reloc_count == 0
+	  || sec->size == 0 || (sec->flags & (SEC_IN_MEMORY | SEC_EXCLUDE)) != 0
+	  || sec->output_section == NULL
+	  || sec->output_section->owner != output_bfd
+	  || (sec->output_section->flags & SEC_EXCLUDE) != 0)
+	continue;
+
+      rel = xcoff_read_internal_relocs (input_bfd, sec, true, NULL,
+					false, NULL);
+      if (rel == NULL)
+	return false;
+
+      end = rel + sec->reloc_count;
+      for (; rel < end; ++rel)
+	if ((unsigned long) rel->r_symndx < symcount)
+	  targets[rel->r_symndx] = true;
+    }
+
+  return true;
+}
+
 /* Lay out the .loader section and allocate the space for
    the other dynamic sections of XCOFF.  */
 bool
@@ -4172,6 +4207,7 @@ bfd_xcoff_build_dynamic_sections (bfd *output_bfd,
   struct xcoff_loader_info *ldinfo;
   struct bfd_strtab_hash *debug_strtab;
   bfd_byte *debug_contents = NULL;
+  bool *reloc_targets = NULL;
   bfd *sub;
   asection *sec;
 
@@ -4238,6 +4274,15 @@ bfd_xcoff_build_dynamic_sections (bfd *output_bfd,
 	goto error_return;
       xcoff_data (sub)->debug_indices = debug_index;
 
+      if (symcount != 0 && info->strip != strip_all
+	  && (info->discard == discard_all || info->discard == discard_l))
+	{
+	  reloc_targets = bfd_zmalloc (symcount * sizeof (*reloc_targets));
+	  if (reloc_targets == NULL
+	      || !xcoff_mark_reloc_targets (sub, output_bfd, reloc_targets))
+	    goto error_return;
+	}
+
       if (info->strip == strip_all
 	  || info->strip == strip_debugger
 	  || info->discard == discard_all)
@@ -4276,6 +4321,7 @@ bfd_xcoff_build_dynamic_sections (bfd *output_bfd,
 	  asection *csect;
 	  const char *name;
 	  int keep_p;
+	  bool referenced;
 
 	  bfd_coff_swap_sym_in (sub, esym, &sym);
 
@@ -4300,8 +4346,11 @@ bfd_xcoff_build_dynamic_sections (bfd *output_bfd,
 
 	  /* Decide whether to copy this symbol to the output file.  */
 	  csect = *csectpp;
+	  referenced = (reloc_targets != NULL
+			&& reloc_targets[debug_index
+					 - xcoff_data (sub)->debug_indices]);
 	  keep_p = xcoff_keep_symbol_p (info, sub, &sym, &aux,
-					*sym_hash, csect, name);
+					*sym_hash, csect, name, referenced);
 	  if (keep_p < 0)
 	    goto error_return;
 
@@ -4337,6 +4386,9 @@ bfd_xcoff_build_dynamic_sections (bfd *output_bfd,
 	  debug_index += sym.n_numaux + 1;
 	}
 
+      free (reloc_targets);
+      reloc_targets = NULL;
+
       if (debug_contents)
 	{
 	  free (debug_contents);
@@ -4362,6 +4414,7 @@ bfd_xcoff_build_dynamic_sections (bfd *output_bfd,
   return true;
 
  error_return:
+  free (reloc_targets);
   free (debug_contents);
   return false;
 }
