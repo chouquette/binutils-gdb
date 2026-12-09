@@ -3362,13 +3362,24 @@ xcoff_reloc_type_tls (bfd *input_bfd ATTRIBUTE_UNUSED,
       return bfd_reloc_ok;
     }
 
-  /* The target symbol should always be available even if it's not
-     exported.  */
+  /* Hidden TLS csects are local to the input file.  Entering them in the
+     global hash table would merge same-named locals and turn local
+     commons into weak definitions without allocating their storage.  */
   if (h == NULL)
-    return bfd_reloc_undefined;
+    {
+      asection *csect = xcoff_data (input_bfd)->csects[rel->r_symndx];
+
+      if (csect == NULL || (csect->flags & SEC_THREAD_LOCAL) == 0)
+	{
+	  _bfd_error_handler
+	    (_("%pB: TLS relocation at 0x%" PRIx64 " over non-TLS local symbol %ld\n"),
+	     input_bfd, (uint64_t) rel->r_vaddr, rel->r_symndx);
+	  return bfd_reloc_undefined;
+	}
+    }
 
   /* TLS relocations must target a TLS symbol.  */
-  if (h->smclas != XMC_TL && h->smclas != XMC_UL)
+  else if (h->smclas != XMC_TL && h->smclas != XMC_UL)
     {
       _bfd_error_handler
 	(_("%pB: TLS relocation at 0x%" PRIx64 " over non-TLS symbol %s (0x%x)\n"),
@@ -3378,7 +3389,8 @@ xcoff_reloc_type_tls (bfd *input_bfd ATTRIBUTE_UNUSED,
 
   /* Local TLS relocations must target a local symbol, ie
      non-imported. */
-  if ((rel->r_type == R_TLS_LD || rel->r_type == R_TLS_LE)
+  if (h != NULL
+      && (rel->r_type == R_TLS_LD || rel->r_type == R_TLS_LE)
       && (((h->flags & XCOFF_DEF_REGULAR) == 0
        && (h->flags & XCOFF_DEF_DYNAMIC) != 0)
 	  || (h->flags & XCOFF_IMPORT) != 0))
