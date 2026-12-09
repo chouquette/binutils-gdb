@@ -1,5 +1,10 @@
 -*- text -*-
 
+* On AIX, without -blibpath or -rpath, the library path written to the
+  loader section now only contains the -L directories, followed by
+  /usr/lib and /lib, like AIX ld.  The default search directories are no
+  longer included.
+
 * The alpha target supports indirect functions (STT_GNU_IFUNC), using the
   newly allocated R_ALPHA_IRELATIVE (42) dynamic relocation.  No dynamic
   linker or C library startup code implements that relocation yet, so a

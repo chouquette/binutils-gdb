@@ -757,65 +757,38 @@ gld${EMULATION_NAME}_before_allocation (void)
   /* Precedence of LIBPATH
      -blibpath:	 native support always first
      -rpath:	 gnu extension
-     -L		 build from command line -L's */
+     -L		 build from command line -L's, followed by /usr/lib:/lib */
   if (command_line_blibpath != NULL)
     libpath = command_line_blibpath;
   else if (command_line.rpath != NULL)
     libpath = command_line.rpath;
-  else if (search_head == NULL)
-    libpath = (char *) "";
   else
     {
-      size_t len;
+      size_t ld_sysroot_len = ld_sysroot != NULL ? strlen (ld_sysroot) : 0;
       search_dirs_type *search;
+      char *tmp;
 
-      /* PR ld/4023: Strip sysroot prefix from any paths
-	 being inserted into the output binary's DT_RPATH.  */
-      if (ld_sysroot != NULL
-	  && * ld_sysroot != 0)
+      libpath = xstrdup ("");
+      for (search = search_head; search != NULL; search = search->next)
 	{
-	  const char * name = search_head->name;
-	  size_t ld_sysroot_len = strlen (ld_sysroot);
+	  const char *name = search->name;
 
-	  if (strncmp (name, ld_sysroot, ld_sysroot_len) == 0)
+	  if (!search->cmdline)
+	    continue;
+
+	  /* PR ld/4023: Strip sysroot prefix from any paths
+	     being inserted into the output binary's DT_RPATH.  */
+	  if (ld_sysroot_len != 0
+	      && strncmp (name, ld_sysroot, ld_sysroot_len) == 0)
 	    name += ld_sysroot_len;
 
-	  len = strlen (name);
-	  libpath = xmalloc (len + 1);
-	  strcpy (libpath, name);
-
-	  for (search = search_head->next; search != NULL; search = search->next)
-	    {
-	      size_t nlen;
-
-	      name = search->name;
-	      if (strncmp (name, ld_sysroot, ld_sysroot_len) == 0)
-		name += ld_sysroot_len;
-
-	      nlen = strlen (name);
-	      libpath = xrealloc (libpath, len + nlen + 2);
-	      libpath[len] = ':';
-	      strcpy (libpath + len + 1, name);
-	      len += nlen + 1;
-	    }
+	  tmp = concat (libpath, name, ":", (const char *) NULL);
+	  free (libpath);
+	  libpath = tmp;
 	}
-      else
-	{
-	  len = strlen (search_head->name);
-	  libpath = xmalloc (len + 1);
-	  strcpy (libpath, search_head->name);
-
-	  for (search = search_head->next; search != NULL; search = search->next)
-	    {
-	      size_t nlen;
-
-	      nlen = strlen (search->name);
-	      libpath = xrealloc (libpath, len + nlen + 2);
-	      libpath[len] = ':';
-	      strcpy (libpath + len + 1, search->name);
-	      len += nlen + 1;
-	    }
-	}
+      tmp = concat (libpath, "/usr/lib:/lib", (const char *) NULL);
+      free (libpath);
+      libpath = tmp;
     }
 
   /* Default to -bexpfull for SVR4-like semantics.  */
