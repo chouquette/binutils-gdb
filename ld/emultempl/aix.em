@@ -149,6 +149,8 @@ static int rtld;
 /* Explicit command line library path, -blibpath */
 static char *command_line_blibpath = NULL;
 
+#define DEFAULT_LIBPATH "/usr/lib:/lib"
+
 /* Fake input file for stubs.  */
 static lang_input_statement_type *stub_file;
 
@@ -243,7 +245,7 @@ gld${EMULATION_NAME}_add_options
     {"static", no_argument, NULL, OPTION_NOAUTOIMP},
     {"unix", no_argument, NULL, OPTION_UNIX},
     {"blibpath", required_argument, NULL, OPTION_LIBPATH},
-    {"bnolibpath", required_argument, NULL, OPTION_NOLIBPATH},
+    {"bnolibpath", no_argument, NULL, OPTION_NOLIBPATH},
     {NULL, no_argument, NULL, 0}
   };
 
@@ -624,7 +626,7 @@ gld${EMULATION_NAME}_handle_option (int optc)
       break;
 
     case OPTION_NOLIBPATH:
-      command_line_blibpath = NULL;
+      command_line_blibpath = (char *) DEFAULT_LIBPATH;
       break;
 
     }
@@ -786,7 +788,7 @@ gld${EMULATION_NAME}_before_allocation (void)
 	  free (libpath);
 	  libpath = tmp;
 	}
-      tmp = concat (libpath, "/usr/lib:/lib", (const char *) NULL);
+      tmp = concat (libpath, DEFAULT_LIBPATH, (const char *) NULL);
       free (libpath);
       libpath = tmp;
     }
