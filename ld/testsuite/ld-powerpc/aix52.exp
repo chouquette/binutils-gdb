@@ -308,6 +308,42 @@ run_aix_test 64 "TOC test 2 (-bbigtoc narrows to the narrow-form-only requiremen
     "-shared -bnogc -bbigtoc" "" {aix-bbigtoc-1-main.s aix-bbigtoc-1-pad1.s aix-bbigtoc-1-pad2.s aix-bbigtoc-1-pad3.s aix-bbigtoc-1-pad4.s aix-bbigtoc-1-pad5.s} \
     {} "aix-bbigtoc-1.so"
 
+set aix52tests_32 {
+    {"-brtl library search (rtl stub)" ""
+     "" {aix-rtl-stub.s}
+     {} "librtl.a"}
+
+    {"-brtl library search (archive)" ""
+     "" {aix-rtl-1a.s}
+     {} "libaix-rtl-1.a"}
+
+    {"-brtl library search (shared object)" "-shared -bexpall"
+     "" {aix-rtl-1a.s}
+     {} "libaix-rtl-1.so"}
+
+    {"-brtl library search (object)" "-r"
+     "" {aix-rtl-1b.s}
+     {} "aix-rtl-1.o"}
+
+    {"-brtl library search (-brtl)"
+     "-shared -bexpall -brtl tmpdir/aix-rtl-1.o -Ltmpdir -laix-rtl-1"
+     "" {}
+     {{objdump {-P loader} aix-rtl-1-rtl.dd}}
+     "aix-rtl-1-rtl.so"}
+
+    {"-brtl library search (no -brtl)"
+     "-shared -bexpall tmpdir/aix-rtl-1.o -Ltmpdir -laix-rtl-1"
+     "" {}
+     {{objdump {-P loader} aix-rtl-1-nortl.dd}}
+     "aix-rtl-1-nortl.so"}
+}
+
+foreach test $aix52tests_32 {
+    foreach { name ldopts asopts sources tools output } $test {
+	run_aix_test 32 $name $ldopts $asopts $sources $tools $output
+    }
+}
+
 
 # Tests added for features in AIX 7+.
 

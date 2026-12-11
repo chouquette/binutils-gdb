@@ -1,0 +1,11 @@
+#...
+Dynamic symbols:
+ +# value .*
+ +0 [0-9a-f]+ +2 +LD RW +0 +0 __rtinit
+ +1 [0-9a-f]+ +2 +E +LD RW +0 +0 main1
+ +2 0+ +0 I +ER PR +1 +0 rtl1
+Dynamic relocs:
+#...
+Import files:
+ +0: [^,]*,,
+ +1: ,libaix-rtl-1\.so,

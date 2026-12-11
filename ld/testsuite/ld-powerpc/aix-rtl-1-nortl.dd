@@ -1,0 +1,9 @@
+#...
+Dynamic symbols:
+ +# value .*
+ +0 [0-9a-f]+ +2 +E +LD RW +0 +0 main1
+ +1 [0-9a-f]+ +2 +E +LD RW +0 +0 rtl1
+Dynamic relocs:
+#...
+Import files:
+ +0: [^,]*,,
