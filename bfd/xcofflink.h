@@ -31,7 +31,7 @@ struct bfd_xcoff_link_params
 
 extern bool bfd_xcoff_split_import_path
   (bfd *, const char *, const char **, const char **);
-extern bool bfd_xcoff_set_archive_import_path
+extern bool bfd_xcoff_set_import_path
   (struct bfd_link_info *, bfd *, const char *);
 extern bool bfd_xcoff_link_record_set
   (bfd *, struct bfd_link_info *, struct bfd_link_hash_entry *, bfd_size_type);
