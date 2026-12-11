@@ -1718,26 +1718,42 @@ gld${EMULATION_NAME}_open_dynamic_archive (const char *arch,
 					   search_dirs_type *search,
 					   lang_input_statement_type *entry)
 {
-  char *path;
+  char *path = NULL;
 
   if (!entry->flags.maybe_archive)
     return false;
 
-  if (entry->flags.full_name_provided)
-    path = concat (search->name, "/", entry->filename,
-		   (const char *) NULL);
-  else
-    path = concat (search->name, "/lib", entry->filename, arch, ".a",
-		   (const char *) NULL);
-
-  if (!ldfile_try_open_bfd (path, entry))
+  /* With -brtl, the native linker searches each directory for
+     libNAME.so before libNAME.a.  */
+  if (rtld && !entry->flags.full_name_provided)
     {
-      free (path);
-      return false;
+      path = concat (search->name, "/lib", entry->filename, arch, ".so",
+		     (const char *) NULL);
+      if (!ldfile_try_open_bfd (path, entry))
+	{
+	  free (path);
+	  path = NULL;
+	}
+    }
+
+  if (path == NULL)
+    {
+      if (entry->flags.full_name_provided)
+	path = concat (search->name, "/", entry->filename,
+		       (const char *) NULL);
+      else
+	path = concat (search->name, "/lib", entry->filename, arch, ".a",
+		       (const char *) NULL);
+
+      if (!ldfile_try_open_bfd (path, entry))
+	{
+	  free (path);
+	  return false;
+	}
     }
   /* Don't include the searched directory in the import path.  */
-  bfd_xcoff_set_archive_import_path (&link_info, entry->the_bfd,
-				     path + strlen (search->name) + 1);
+  bfd_xcoff_set_import_path (&link_info, entry->the_bfd,
+			     path + strlen (search->name) + 1);
   entry->filename = path;
   return true;
 }

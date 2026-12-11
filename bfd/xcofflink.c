@@ -71,14 +71,15 @@ struct xcoff_link_section_info
   } *toc_rel_hashes;
 };
 
-/* Information that the XCOFF linker collects about an archive.  */
+/* Information that the XCOFF linker collects about an archive or
+   a shared object.  */
 struct xcoff_archive_info
 {
-  /* The archive described by this entry.  */
+  /* The archive or shared object described by this entry.  */
   bfd *archive;
 
   /* The import path and import filename to use when referring to
-     this archive in the .loader section.  */
+     this archive or shared object in the .loader section.  */
   const char *imppath;
   const char *impfile;
 
@@ -800,18 +801,18 @@ bfd_xcoff_split_import_path (bfd *abfd, const char *filename,
   return true;
 }
 
-/* Set ARCHIVE's import path as though its filename had been given
-   as FILENAME.  */
+/* Set the import path of ABFD, an archive or a shared object, as
+   though its filename had been given as FILENAME.  */
 
 bool
-bfd_xcoff_set_archive_import_path (struct bfd_link_info *info,
-				   bfd *archive, const char *filename)
+bfd_xcoff_set_import_path (struct bfd_link_info *info,
+			   bfd *abfd, const char *filename)
 {
   struct xcoff_archive_info *archive_info;
 
-  archive_info = xcoff_get_archive_info (info, archive);
+  archive_info = xcoff_get_archive_info (info, abfd);
   return (archive_info != NULL
-	  && bfd_xcoff_split_import_path (archive, filename,
+	  && bfd_xcoff_split_import_path (abfd, filename,
 					  &archive_info->imppath,
 					  &archive_info->impfile));
 }
@@ -1087,31 +1088,23 @@ xcoff_link_add_dynamic_symbols (bfd *abfd, struct bfd_link_info *info)
     return false;
   n->next = NULL;
 
-  if (abfd->my_archive == NULL || bfd_is_thin_archive (abfd->my_archive))
-    {
-      if (!bfd_xcoff_split_import_path (abfd, bfd_get_filename (abfd),
-					&n->path, &n->file))
-	return false;
-      n->member = "";
-    }
-  else
-    {
-      struct xcoff_archive_info *archive_info;
+  struct xcoff_archive_info *archive_info;
+  bfd *owner = abfd;
 
-      archive_info = xcoff_get_archive_info (info, abfd->my_archive);
-      if (!archive_info->impfile)
-	{
-	  if (!bfd_xcoff_split_import_path (archive_info->archive,
-					    bfd_get_filename (archive_info
-							      ->archive),
-					    &archive_info->imppath,
-					    &archive_info->impfile))
-	    return false;
-	}
-      n->path = archive_info->imppath;
-      n->file = archive_info->impfile;
-      n->member = bfd_get_filename (abfd);
-    }
+  if (abfd->my_archive != NULL && !bfd_is_thin_archive (abfd->my_archive))
+    owner = abfd->my_archive;
+
+  archive_info = xcoff_get_archive_info (info, owner);
+  if (archive_info == NULL)
+    return false;
+  if (!archive_info->impfile
+      && !bfd_xcoff_split_import_path (owner, bfd_get_filename (owner),
+				       &archive_info->imppath,
+				       &archive_info->impfile))
+    return false;
+  n->path = archive_info->imppath;
+  n->file = archive_info->impfile;
+  n->member = owner == abfd ? "" : bfd_get_filename (abfd);
 
   /* We start c at 1 because the first import file number is reserved
      for LIBPATH.  */
