@@ -2505,6 +2505,36 @@ xcoff_link_check_dynamic_ar_symbols (bfd *abfd,
   return true;
 }
 
+/* Return true if NAME is a function entry point defined by archive
+   member ABFD whose descriptor is undefined, so that the member must
+   be pulled in for the descriptor to be synthesized.  */
+
+static bool
+xcoff_link_ar_descriptor_needed_p (bfd *abfd,
+				   struct bfd_link_info *info,
+				   const char *name,
+				   struct internal_syment *sym,
+				   bfd_byte *esym_csect)
+{
+  union internal_auxent aux;
+  struct bfd_link_hash_entry *h;
+
+  if (name[0] != '.' || name[1] == '\0' || sym->n_numaux == 0)
+    return false;
+
+  bfd_coff_swap_aux_in (abfd, esym_csect, sym->n_type, sym->n_sclass,
+			sym->n_numaux - 1, sym->n_numaux, &aux);
+  if (aux.x_csect.x_smclas != XMC_PR)
+    return false;
+
+  h = bfd_link_hash_lookup (info->hash, name + 1, false, false, true);
+  return (h != NULL
+	  && h->type == bfd_link_hash_undefined
+	  && (info->output_bfd->xvec != abfd->xvec
+	      || (((struct xcoff_link_hash_entry *) h)->flags
+		  & XCOFF_DEF_DYNAMIC) == 0));
+}
+
 /* Look through the symbols to see if this object file should be
    included in the link.  */
 
@@ -2531,8 +2561,10 @@ xcoff_link_check_ar_symbols (bfd *abfd,
   while (esym < esym_end)
     {
       struct internal_syment sym;
+      bfd_byte *esym_csect;
 
       bfd_coff_swap_sym_in (abfd, esym, &sym);
+      esym_csect = esym + sym.n_numaux * symesz;
       esym += (sym.n_numaux + 1) * symesz;
 
       if (EXTERN_SYM_P (sym.n_sclass) && sym.n_scnum != N_UNDEF)
@@ -2554,11 +2586,14 @@ xcoff_link_check_ar_symbols (bfd *abfd,
 	     XCOFF linkers do not bring in an object file which
 	     defines it.  We also don't bring in symbols to satisfy
 	     undefined references in shared objects.  */
-	  if (h != NULL
-	      && h->type == bfd_link_hash_undefined
-	      && (info->output_bfd->xvec != abfd->xvec
-		  || (((struct xcoff_link_hash_entry *) h)->flags
-		      & XCOFF_DEF_DYNAMIC) == 0))
+	  if ((h != NULL
+	       && h->type == bfd_link_hash_undefined
+	       && (info->output_bfd->xvec != abfd->xvec
+		   || (((struct xcoff_link_hash_entry *) h)->flags
+		       & XCOFF_DEF_DYNAMIC) == 0))
+	      || (h == NULL
+		  && xcoff_link_ar_descriptor_needed_p (abfd, info, name,
+							&sym, esym_csect)))
 	    {
 	      if (!(*info->callbacks
 		    ->add_archive_element) (info, abfd, name, subsbfd))
@@ -2636,6 +2671,58 @@ xcoff_link_check_archive_element (bfd *abfd,
   return true;
 }
 
+/* Search the map of archive ABFD, also pulling in members that define
+   ".foo" when only the descriptor "foo" is undefined.  */
+
+static bool
+xcoff_link_add_archive_symbols (bfd *abfd, struct bfd_link_info *info)
+{
+  bool loop;
+
+  do
+    {
+      carsym *arsym;
+      carsym *arsym_end;
+
+      if (!_bfd_generic_link_add_archive_symbols
+	  (abfd, info, xcoff_link_check_archive_element))
+	return false;
+
+      loop = false;
+      arsym = bfd_ardata (abfd)->symdefs;
+      arsym_end = arsym + bfd_ardata (abfd)->symdef_count;
+      for (; arsym < arsym_end; arsym++)
+	{
+	  struct bfd_link_hash_entry *h;
+	  bfd *element;
+	  bool needed;
+
+	  if (arsym->name == NULL
+	      || arsym->name[0] != '.'
+	      || arsym->name[1] == '\0')
+	    continue;
+
+	  h = bfd_link_hash_lookup (info->hash, arsym->name + 1,
+				    false, false, true);
+	  if (h == NULL || h->type != bfd_link_hash_undefined)
+	    continue;
+
+	  element = _bfd_get_elt_from_symdef (abfd, arsym, info);
+	  if (element == NULL || !bfd_check_format (element, bfd_object))
+	    return false;
+
+	  if (!xcoff_link_check_archive_element (element, info, h,
+						 arsym->name + 1, &needed))
+	    return false;
+	  if (needed)
+	    loop = true;
+	}
+    }
+  while (loop);
+
+  return true;
+}
+
 /* Given an XCOFF BFD, add symbols to the global hash table as
    appropriate.  */
 
@@ -2656,8 +2743,7 @@ _bfd_xcoff_bfd_link_add_symbols (bfd *abfd, struct bfd_link_info *info)
 	 does.  */
       if (bfd_has_map (abfd))
 	{
-	  if (! (_bfd_generic_link_add_archive_symbols
-		 (abfd, info, xcoff_link_check_archive_element)))
+	  if (!xcoff_link_add_archive_symbols (abfd, info))
 	    return false;
 	}
       else if (!bfd_link_mapless (abfd))

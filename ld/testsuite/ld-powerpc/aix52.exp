@@ -111,6 +111,20 @@ set aix52tests {
       {objdump -R aix-no-dup-syms-1-dso-SIZE.drd}}
      "aix-no-dup-syms-1.so"}
 
+    {"Descriptor test 1 (archive)" ""
+     "" {aix-desc-1b.s}
+     {} "libaix-desc-1.a"}
+
+    {"Descriptor test 1 (object)" "-r"
+     "" {aix-desc-1a.s}
+     {} "aix-desc-1.o"}
+
+    {"Descriptor test 1"
+     "-shared -bE:aix-desc-1.ex tmpdir/aix-desc-1.o -Ltmpdir -laix-desc-1"
+     "" {}
+     {{nm {} aix-desc-1.nd}}
+     "aix-desc-1.so"}
+
     {"Export test 1 (archive)" ""
       "" {aix-export-1a.s}
       {} "libaix-export-1.a"}
