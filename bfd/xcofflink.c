@@ -2556,7 +2556,13 @@ xcoff_link_check_ar_symbols (bfd *abfd,
   if ((abfd->flags & DYNAMIC) != 0
       && ! info->static_link
       && info->output_bfd->xvec == abfd->xvec)
-    return xcoff_link_check_dynamic_ar_symbols (abfd, info, pneeded, subsbfd);
+    {
+      /* The AIX linker never imports LI members; the loader refuses them.  */
+      if (xcoff_data (abfd)->modtype == (('L' << 8) | 'I'))
+	return true;
+      return xcoff_link_check_dynamic_ar_symbols (abfd, info, pneeded,
+						  subsbfd);
+    }
 
   symesz = bfd_coff_symesz (abfd);
   esym = (bfd_byte *) obj_coff_external_syms (abfd);
