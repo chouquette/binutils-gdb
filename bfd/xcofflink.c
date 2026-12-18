@@ -2486,10 +2486,12 @@ xcoff_link_check_dynamic_ar_symbols (bfd *abfd,
       h = bfd_link_hash_lookup (info->hash, name, false, false, true);
 
       /* We are only interested in symbols that are currently
-	 undefined.  At this point we know that we are using an XCOFF
-	 hash table.  */
+	 undefined.  Like the AIX linker, a weak reference is enough
+	 to import a shared object.  At this point we know that we are
+	 using an XCOFF hash table.  */
       if (h != NULL
-	  && h->type == bfd_link_hash_undefined
+	  && (h->type == bfd_link_hash_undefined
+	      || h->type == bfd_link_hash_undefweak)
 	  && (((struct xcoff_link_hash_entry *) h)->flags
 	      & XCOFF_DEF_DYNAMIC) == 0)
 	{
@@ -2669,7 +2671,8 @@ xcoff_link_check_archive_element (bfd *abfd,
 }
 
 /* Search the map of archive ABFD, also pulling in members that define
-   ".foo" when only the descriptor "foo" is undefined.  */
+   ".foo" when only the descriptor "foo" is undefined, and shared
+   members that define a weak undefined symbol.  */
 
 static bool
 xcoff_link_add_archive_symbols (bfd *abfd, struct bfd_link_info *info)
@@ -2691,25 +2694,35 @@ xcoff_link_add_archive_symbols (bfd *abfd, struct bfd_link_info *info)
       for (; arsym < arsym_end; arsym++)
 	{
 	  struct bfd_link_hash_entry *h;
+	  const char *name;
 	  bfd *element;
 	  bool needed;
 
-	  if (arsym->name == NULL
-	      || arsym->name[0] != '.'
-	      || arsym->name[1] == '\0')
+	  if (arsym->name == NULL)
 	    continue;
 
-	  h = bfd_link_hash_lookup (info->hash, arsym->name + 1,
-				    false, false, true);
-	  if (h == NULL || h->type != bfd_link_hash_undefined)
-	    continue;
+	  name = arsym->name;
+	  h = bfd_link_hash_lookup (info->hash, name, false, false, true);
+	  if (h == NULL || h->type != bfd_link_hash_undefweak)
+	    {
+	      if (name[0] != '.' || name[1] == '\0')
+		continue;
+	      name++;
+	      h = bfd_link_hash_lookup (info->hash, name, false, false, true);
+	      if (h == NULL || h->type != bfd_link_hash_undefined)
+		continue;
+	    }
 
 	  element = _bfd_get_elt_from_symdef (abfd, arsym, info);
 	  if (element == NULL || !bfd_check_format (element, bfd_object))
 	    return false;
 
+	  if (h->type == bfd_link_hash_undefweak
+	      && (element->flags & DYNAMIC) == 0)
+	    continue;
+
 	  if (!xcoff_link_check_archive_element (element, info, h,
-						 arsym->name + 1, &needed))
+						 name, &needed))
 	    return false;
 	  if (needed)
 	    loop = true;
